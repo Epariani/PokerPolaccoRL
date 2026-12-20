@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poker Polacco: gioca contro i computer o contro un agente RL</title>
+<meta name="description" content="Il Poker Polacco nel browser: chiamate sulle carte di tutti, dubito e bluff. Avversari che calcolano le probabilità e imparano chi bluffa con una Beta, oppure agenti addestrati con l'apprendimento per rinforzo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,500;0,700;1,500&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231E3A5C'/%3E%3Crect x='9' y='6' width='14' height='20' rx='2' fill='%23FBF8F1'/%3E%3Ctext x='16' y='21' font-size='12' text-anchor='middle' fill='%23C0392B'%3E%E2%99%A5%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<div class="pagina">
+
+  <header class="testata">
+    <div class="titolo">
+      <h1>Poker Polacco</h1>
+      <p>Ognuno vede solo le sue carte, ma si chiama su quelle di tutti. E qualcuno bluffa.</p>
+    </div>
+    <div class="testata-azioni">
+      <span id="statistiche" class="statistiche" aria-live="polite"></span>
+      <button id="nuova" type="button">Nuova partita</button>
+    </div>
+  </header>
+
+  <main class="tavolo" id="tavolo">
+    <!-- impostazioni iniziali -->
+    <section id="preparazione" class="preparazione" aria-labelledby="prep-titolo">
+      <h2 id="prep-titolo">Prepara il tavolo</h2>
+      <form id="form-prep" autocomplete="off">
+        <div class="campo">
+          <label for="num">Giocatori al tavolo, tu compreso</label>
+          <div class="cursore">
+            <input id="num" name="num" type="range" min="2" max="10" value="4">
+            <output id="num-val" for="num">4</output>
+          </div>
+        </div>
+        <fieldset class="campo">
+          <legend>Contro chi giochi</legend>
+          <div class="quattro">
+            <label class="scelta tessera"><input type="radio" name="avversari" value="computer" checked>
+              <span><b>Computer</b> Regole fisse: calcolano le probabilità e, se vuoi, bluffano.</span></label>
+            <label class="scelta tessera"><input type="radio" name="avversari" value="rl">
+              <span><b>Agenti RL</b> Hanno imparato a giocare da soli, in migliaia di partite.</span></label>
+            <label class="scelta tessera"><input type="radio" name="avversari" value="misto">
+              <span><b>Misto</b> Metà agenti RL, metà computer.</span></label>
+            <label class="scelta tessera"><input type="radio" name="avversari" value="casuale">
+              <span><b>Casuali</b> Ognuno estratto a caso: agente RL o computer di qualsiasi livello, che bluffa tra 0 e 60%. Chi sono lo scopri alla fine.</span></label>
+          </div>
+        </fieldset>
+        <div id="opz-computer">
+        <fieldset class="campo">
+          <legend>Computer</legend>
+          <label class="scelta"><input type="radio" name="livello" value="principiante">
+            <span><b>Principianti.</b> Calcolano la probabilità con le sole carte che hanno in mano e dubitano sotto il 50%.</span></label>
+          <label class="scelta"><input type="radio" name="livello" value="esperto">
+            <span><b>Esperti.</b> Ascoltano: chi chiama una carta di solito ce l'ha. Dubitano sotto il 50%.</span></label>
+          <label class="scelta"><input type="radio" name="livello" value="campione">
+            <span><b>Campioni.</b> Ascoltano e dubitano solo sotto la soglia migliore della casella 13: 50% in due, 40% in tre, 30% in quattro, 20% da cinque in su.</span></label>
+          <label class="scelta"><input type="radio" name="livello" value="bayesiano" checked>
+            <span><b>Bayesiani.</b> Come i campioni, ma imparano chi bluffa: per ognuno tengono una Beta e danno peso alle sue chiamate tanto quanto è credibile.</span></label>
+        </fieldset>
+        <fieldset class="campo">
+          <legend>Quanto bluffano i computer</legend>
+          <div class="in-riga">
+            <label><input type="radio" name="bluff" value="0"> Mai</label>
+            <label><input type="radio" name="bluff" value="0.15" checked> A volte</label>
+            <label><input type="radio" name="bluff" value="0.3"> Spesso</label>
+            <label><input type="radio" name="bluff" value="0.5"> Sfacciati</label>
+          </div>
+          <p class="tenue piccolo">Quando rilanciano, con questa probabilità (0, 15, 30 o 50%) chiamano qualcosa che le loro carte non sostengono.</p>
+        </fieldset>
+        </div>
+        <fieldset class="campo">
+          <legend>Velocità degli avversari</legend>
+          <div class="in-riga">
+            <label><input type="radio" name="velocita" value="1400"> Lenti</label>
+            <label><input type="radio" name="velocita" value="800" checked> Normali</label>
+            <label><input type="radio" name="velocita" value="250"> Rapidi</label>
+          </div>
+        </fieldset>
+        <label class="interruttore"><input type="checkbox" name="calcolatore" checked>
+          <span>Calcolatore di probabilità acceso</span></label>
+        <button type="submit" class="primario grande">Inizia la partita</button>
+      </form>
+    </section>
+
+    <!-- partita -->
+    <section id="partita" class="partita" hidden>
+      <div id="avversari" class="avversari" aria-label="Avversari"></div>
+
+      <div class="centro">
+        <div id="sul-tavolo" class="sul-tavolo" aria-live="polite"></div>
+        <ol id="storia" class="storia" aria-label="Chiamate di questo giro"></ol>
+        <div id="esito" class="esito" hidden></div>
+      </div>
+
+      <div class="mia-zona">
+        <div class="mia-mano">
+          <h2>Le tue carte</h2>
+          <div id="mie-carte" class="carte"></div>
+          <p id="mie-info" class="tenue"></p>
+        </div>
+        <div id="mossa" class="mossa" aria-label="La tua mossa">
+          <div id="categorie" class="categorie" role="group" aria-label="Categoria"></div>
+          <div id="valori" class="valori"></div>
+          <p id="anteprima" class="anteprima"></p>
+          <div class="bottoni">
+            <button id="chiama" type="button" class="primario">Chiama</button>
+            <button id="dubito" type="button" class="dubito">Dubito</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="laterale" aria-label="Calcolatore e regole">
+    <section id="calcolatore" class="calcolatore">
+      <div class="calc-testa">
+        <h2>Calcolatore</h2>
+        <label class="interruttore piccolo"><input id="calc-on" type="checkbox" checked>
+          <span>acceso</span></label>
+      </div>
+      <div id="calc-corpo"></div>
+    </section>
+
+    <section class="calcolatore chi-bluffa">
+      <div class="calc-testa"><h2>Chi bluffa?</h2></div>
+      <div id="bluff-corpo"></div>
+    </section>
+
+    <details class="spiegazione">
+      <summary>Le regole</summary>
+      <ul>
+        <li>All'inizio ognuno ha una carta. A turno si fa una chiamata più alta della
+          precedente oppure si dice <em>dubito</em>.</li>
+        <li>Le chiamate riguardano tutte le carte sul tavolo: «coppia di 6» è vera se tra
+          tutti ci sono almeno due 6.</li>
+        <li>Al <em>dubito</em> si scoprono le carte. Se la chiamata è vera perde chi ha
+          dubitato, altrimenti chi l'ha fatta.</li>
+        <li>Chi perde riceve una carta in più e apre il giro dopo. Alla quinta carta è
+          fuori. Vince l'ultimo rimasto.</li>
+        <li>Dal basso: carta alta, coppia, scala, doppia coppia, tris, full, poker,
+          scala colore. Il colore non esiste; la doppia coppia batte la scala.</li>
+      </ul>
+    </details>
+    <details class="spiegazione">
+      <summary>Che cos'è un bluff</summary>
+      <p>Una chiamata è un <em>bluff</em> se nomina valori nuovi, non ancora detti da altri
+        nel giro, e chi la fa non ha in mano nessuna carta di quei valori. Se nomina solo
+        valori già detti («tris di 9» dopo «coppia di 9») si appoggia agli altri e non dice
+        nulla della mano.</p>
+      <p>Al <em>dubito</em> le carte si scoprono e tutti vedono quali chiamate erano bluff.
+        Anche chi non vuole bluffare ne fa: quando tutti i rilanci sono improbabili, il più
+        probabile è spesso uno che non si ha.</p>
+    </details>
+    <details class="spiegazione">
+      <summary>Come pensano i computer</summary>
+      <p>Tutti calcolano in modo esatto la probabilità che una chiamata sia vera, date le
+        carte che hanno in mano: le carte degli altri sono un sottoinsieme a caso di
+        quelle che non vedono.</p>
+      <p>Esperti e campioni ascoltano anche le chiamate: simulano 1500 possibili mani
+        degli altri e danno meno peso, un decimo per ogni chiamata, a quelle in cui chi
+        ha chiamato non ha nessuna carta dei valori che ha nominato.</p>
+      <p>I bayesiani tengono per ogni giocatore una Beta sulla frequenza dei suoi bluff,
+        che parte da Beta(1, 9) e si aggiorna a ogni giro. Una chiamata di chi bluffa
+        spesso pesa poco; quella di chi non bluffa mai pesa molto.</p>
+      <p>Poi dubitano se la probabilità della chiamata sul tavolo è sotto la loro soglia;
+        altrimenti rilanciano sulla chiamata più probabile tra quelle più alte, oppure,
+        con la probabilità di bluff che hai scelto, sulla più probabile tra quelle che le
+        loro carte non sostengono.</p>
+    </details>
+    <details class="spiegazione">
+      <summary>Come pensa l'agente RL</summary>
+      <p>Vede il tavolo come un bayesiano (le stesse probabilità e le stesse Beta), ma
+        nessuno gli ha detto quando dubitare, che cosa chiamare o quando bluffare: non ha
+        soglie né regole. A ogni turno dà un punteggio a ogni mossa permessa, il dubito e
+        tutte le chiamate più alte, e ne estrae una a caso, con probabilità crescente col
+        punteggio.</p>
+      <p>Il punteggio è una piccola rete neurale (32 numeri in ingresso, strati da 64 e
+        32), addestrata con REINFORCE in decine di migliaia di partite contro i computer e
+        contro copie di sé stessa: ogni giro perso vale −1. Con il calcolatore acceso
+        vedi le mosse che sceglierebbe al tuo posto.</p>
+    </details>
+  </aside>
+
+  <nav class="scala-wrap" aria-label="Scala delle chiamate">
+    <div class="scala-testa">
+      <h2>Scala delle chiamate</h2>
+      <p class="tenue">306 gradini, dal basso.</p>
+    </div>
+    <canvas id="scala" class="scala" role="img"
+      aria-label="Le 306 chiamate in ordine, con la chiamata sul tavolo"></canvas>
+    <div id="scala-tip" class="scala-tip" hidden></div>
+  </nav>
+
+</div>
+<script src="js/pesi_rl.js"></script>
+<script src="js/motore.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
